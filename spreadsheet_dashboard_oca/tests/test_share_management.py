@@ -68,7 +68,7 @@ class TestShareManagement(DashboardTestCommon, HttpCase):
                     "full_url": own_share.full_url,
                     "create_date": own_share.create_date.isoformat(),
                     "create_uid": self.user.display_name,
-                    "name": dashboard.name,
+                    "name": own_share.name,
                 }
             ],
         )

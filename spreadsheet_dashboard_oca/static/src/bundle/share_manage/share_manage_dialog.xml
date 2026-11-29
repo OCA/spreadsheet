@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <templates xml:space="preserve">
     <t t-name="spreadsheet_dashboard_oca.ShareManageDialog">
         <Dialog title="props.title" size="'lg'">

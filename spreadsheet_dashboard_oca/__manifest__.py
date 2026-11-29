@@ -3,10 +3,8 @@
 
 {
     "name": "Spreadsheet Dashboard Oca",
-    "summary": """
-        Use OCA Spreadsheets on dashboards configuration and manage
-        dashboard share links""",
-    "version": "19.0.1.1.1",
+    "summary": "Use OCA Spreadsheets on dashboards and manage share links",
+    "version": "20.0.1.0.0",
     "license": "AGPL-3",
     "author": "CreuBlanca,Odoo Community Association (OCA)",
     "website": "https://github.com/OCA/spreadsheet",
@@ -15,8 +13,7 @@
         "spreadsheet_oca",
     ],
     "data": [
-        "security/ir.model.access.csv",
-        "security/ir_rule.xml",
+        "security/ir.access.csv",
         "wizards/spreadsheet_spreadsheet_import.xml",
         "wizards/spreadsheet_to_dashboard.xml",
         "views/spreadsheet_dashboard_group_views.xml",
