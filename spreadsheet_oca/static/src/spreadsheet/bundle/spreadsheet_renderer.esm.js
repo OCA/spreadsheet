@@ -17,7 +17,7 @@ const {Model, load} = spreadsheet;
 const {useStoreProvider, ModelStore} = spreadsheet.stores;
 const {UuidGenerator} = spreadsheet.helpers;
 
-class SpreadsheetTransportService {
+export class SpreadsheetTransportService {
     constructor(orm, bus_service, model, res_id) {
         this.orm = orm.silent;
         this.bus_service = bus_service;
@@ -25,28 +25,13 @@ class SpreadsheetTransportService {
         this.res_id = res_id;
         this.channel = "spreadsheet_oca;" + this.model + ";" + this.res_id;
         this.bus_service.addChannel(this.channel);
-        this.dialog = useService("dialog");
-        this.bus_service.subscribe("spreadsheet_oca", (payload) => {
+        this._unsubscribe = this.bus_service.subscribe("spreadsheet_oca", (payload) => {
             if (payload.id === this.res_id) {
                 this._handleNotification(payload);
             }
         });
-        this.listeners = [];
+        this._queue = [];
         this._listener = null;
-    }
-    onNotification({detail: notifications}) {
-        for (const {payload, type} of notifications) {
-            if (
-                type === "spreadsheet_oca" &&
-                payload.res_model === this.model &&
-                payload.res_id === this.res_id
-            ) {
-                // What shall we do if no callback is defined (empty until onNewMessage...) :/
-                for (const {callback} of this.listeners) {
-                    callback(payload);
-                }
-            }
-        }
     }
     async sendMessage(message) {
         const isAccepted = await this.orm.call(this.model, "send_spreadsheet_message", [
@@ -60,17 +45,20 @@ class SpreadsheetTransportService {
     }
     onNewMessage(id, callback) {
         this._listener = callback;
-        for (const message of this.listeners) {
+        for (const message of this._queue) {
             callback(message);
         }
-        this.listeners = [];
+        this._queue = [];
     }
-    leave(id) {
-        this.listeners = this.listeners.filter((listener) => listener.id !== id);
+    leave() {
+        this._listener = null;
+        this._queue = [];
+        this._unsubscribe();
+        this.bus_service.deleteChannel(this.channel);
     }
     _handleNotification(payload) {
         if (!this._listener) {
-            this.listeners.push(payload);
+            this._queue.push(payload);
         } else {
             this._listener(payload);
         }
@@ -173,14 +161,13 @@ export class SpreadsheetRenderer extends Component {
             this.props.record.revisions
         );
         useSubEnv({
-            saveSpreadsheet: this.onSpreadsheetSaved.bind(this),
+            saveSpreadsheet: this.saveSpreadsheet.bind(this),
             downloadAsXLXS: this.downloadAsXLXS.bind(this),
         });
         onWillStart(async () => {
             await loadBundle("spreadsheet.o_spreadsheet");
             await waitForDataLoaded(this.spreadsheet_model);
             await this.env.importData(this.spreadsheet_model);
-            this.spreadsheet_model.joinSession();
             this.stores.inject(ModelStore, this.spreadsheet_model);
         });
         useSetupAction({
@@ -191,9 +178,12 @@ export class SpreadsheetRenderer extends Component {
             this.spreadsheet_model.dispatch("EVALUATE_CELLS", {sheetId});
         });
     }
-    async onSpreadsheetSaved() {
+    async saveSpreadsheet() {
         const data = this.spreadsheet_model.exportData();
         await this.env.saveRecord({spreadsheet_raw: data});
+    }
+    async onSpreadsheetSaved() {
+        await this.saveSpreadsheet();
         await this.spreadsheet_model.leaveSession();
         this.spreadsheet_model.off("update", this);
     }
