@@ -5,6 +5,7 @@ import {ImageFileStore} from "./image_file_store.esm";
 import {OdooDataProvider} from "@spreadsheet/data_sources/odoo_data_provider";
 import {SpreadsheetComponent} from "@spreadsheet/actions/spreadsheet_component";
 import {_t} from "@web/core/l10n/translation";
+import {debounce} from "@web/core/utils/timing";
 import {loadBundle} from "@web/core/assets";
 import {useService} from "@web/core/utils/hooks";
 import {useSetupAction} from "@web/search/action_hook";
@@ -16,6 +17,8 @@ const {Model, load} = spreadsheet;
 
 const {useStoreProvider, ModelStore} = spreadsheet.stores;
 const {UuidGenerator} = spreadsheet.helpers;
+
+const PRESENCE_DEBOUNCE_MS = 200;
 
 export class SpreadsheetTransportService {
     constructor(orm, bus_service, model, res_id) {
@@ -32,8 +35,19 @@ export class SpreadsheetTransportService {
         });
         this._queue = [];
         this._listener = null;
+        this._debouncedSendMessage = debounce(
+            this._sendMessage.bind(this),
+            PRESENCE_DEBOUNCE_MS
+        );
     }
     async sendMessage(message) {
+        if (message.type === "CLIENT_MOVED") {
+            this._debouncedSendMessage(message);
+            return;
+        }
+        await this._sendMessage(message);
+    }
+    async _sendMessage(message) {
         const isAccepted = await this.orm.call(this.model, "send_spreadsheet_message", [
             [this.res_id],
             message,
@@ -51,6 +65,7 @@ export class SpreadsheetTransportService {
         this._queue = [];
     }
     leave() {
+        this._debouncedSendMessage.cancel();
         this._listener = null;
         this._queue = [];
         this._unsubscribe();
