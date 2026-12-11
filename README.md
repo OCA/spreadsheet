@@ -23,7 +23,7 @@ Available addons
 addon | version | maintainers | summary
 --- | --- | --- | ---
 [spreadsheet_dashboard_purchase_oca](spreadsheet_dashboard_purchase_oca/) | 20.0.1.0.1 |  | Spreadsheet dashboard for vendors
-[spreadsheet_oca](spreadsheet_oca/) | 20.0.1.0.0 |  | Allow to edit spreadsheets
+[spreadsheet_oca](spreadsheet_oca/) | 20.0.1.0.1 |  | Allow to edit spreadsheets
 
 [//]: # (end addons)
 
