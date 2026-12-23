@@ -79,6 +79,7 @@ class SpreadsheetAbstract(models.AbstractModel):
 
     def get_spreadsheet_data(self):
         self.ensure_one()
+        self._check_access_spreadsheet("read")
         mode = "normal"
         try:
             self.check_access("write")
@@ -93,7 +94,9 @@ class SpreadsheetAbstract(models.AbstractModel):
                     nextRevisionId=revision.next_revision_id,
                     serverRevisionId=revision.server_revision_id,
                 )
-                for revision in self.spreadsheet_revision_ids
+                # Users have no access to the revision model: they reach the
+                # revisions of a record they can read (checked above).
+                for revision in self.sudo().spreadsheet_revision_ids
             ],
             "mode": mode,
             "default_currency": self.env[
@@ -116,38 +119,14 @@ class SpreadsheetAbstract(models.AbstractModel):
         self.ensure_one()
         if message["type"] in ["REVISION_UNDONE", "REMOTE_REVISION", "REVISION_REDONE"]:
             self._check_access_spreadsheet("write")
-            self.env["spreadsheet.oca.revision"].create(
-                {
-                    "model": self._name,
-                    "res_id": self.id,
-                    "type": message["type"],
-                    "client_id": message.get("clientId"),
-                    "next_revision_id": message["nextRevisionId"],
-                    "server_revision_id": message["serverRevisionId"],
-                    "commands": json.dumps(
-                        self._build_spreadsheet_revision_commands_data(message)
-                    ),
-                }
-            )
+            self._create_spreadsheet_revision(message)
             self._bus_send(
                 "notification", dict(message, id=self.id), subchannel="spreadsheet_oca"
             )
             return True
         elif message["type"] == "SNAPSHOT":
             self._check_access_spreadsheet("write")
-            self.env["spreadsheet.oca.revision"].create(
-                {
-                    "model": self._name,
-                    "res_id": self.id,
-                    "type": message["type"],
-                    "client_id": message.get("clientId"),
-                    "next_revision_id": message["nextRevisionId"],
-                    "server_revision_id": message["serverRevisionId"],
-                    "commands": json.dumps(
-                        self._build_spreadsheet_revision_commands_data(message)
-                    ),
-                }
-            )
+            self._create_spreadsheet_revision(message)
             return True
         elif message["type"] in ["CLIENT_JOINED", "CLIENT_LEFT", "CLIENT_MOVED"]:
             self._check_access_spreadsheet("read")
@@ -156,6 +135,32 @@ class SpreadsheetAbstract(models.AbstractModel):
             )
             return True
         return False
+
+    def _create_spreadsheet_revision(self, message):
+        """Store a revision of this record.
+
+        Users have no access rights on the revision model, so it is created
+        with sudo. The caller has already checked that the user can write this
+        record, and only fixed fields are set: model and res_id come from the
+        record, never from the message.
+        """
+        return (
+            self.env["spreadsheet.oca.revision"]
+            .sudo()
+            .create(
+                {
+                    "model": self._name,
+                    "res_id": self.id,
+                    "type": message["type"],
+                    "client_id": message.get("clientId"),
+                    "next_revision_id": message["nextRevisionId"],
+                    "server_revision_id": message["serverRevisionId"],
+                    "commands": json.dumps(
+                        self._build_spreadsheet_revision_commands_data(message)
+                    ),
+                }
+            )
+        )
 
     def _check_access_spreadsheet(self, operation: str):
         try:
@@ -175,5 +180,8 @@ class SpreadsheetAbstract(models.AbstractModel):
 
     def write(self, vals):
         if "spreadsheet_raw" in vals:
-            self.spreadsheet_revision_ids.unlink()
+            # Revisions are not accessible to users: check the right on the
+            # record before removing them with sudo.
+            self._check_access_spreadsheet("write")
+            self.sudo().spreadsheet_revision_ids.unlink()
         return super().write(vals)
